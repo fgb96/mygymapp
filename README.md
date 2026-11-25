@@ -23,7 +23,7 @@ App web para apuntar entrenamientos en familia: rutinas, series y pesos, un cale
 
 | Tabla | Qué guarda |
 |---|---|
-| `profiles` | Miembros (nombre, color, si es administrador). |
+| `profiles` | Miembros: nombre, color, si es administrador y su ficha (nacimiento, estatura, peso, salud y dolores). |
 | `invitations` | Correos invitados. |
 | `exercises` | Catálogo de ejercicios con su explicación (qué es, cómo se hace, errores típicos). |
 | `routines` | Rutinas: lista ordenada de ids de ejercicio. Si `owner` es null, la rutina es para todos. |

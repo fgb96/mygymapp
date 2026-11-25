@@ -185,3 +185,11 @@ revoke execute on function public.is_admin() from public, anon;
 revoke execute on function public.is_member() from public, anon;
 grant execute on function public.is_admin() to authenticated;
 grant execute on function public.is_member() to authenticated;
+
+-- ---------- ficha personal ----------
+alter table public.profiles
+  add column if not exists birth_date date,
+  add column if not exists height_cm numeric(5,1) check (height_cm is null or height_cm between 50 and 250),
+  add column if not exists weight_kg numeric(5,1) check (weight_kg is null or weight_kg between 20 and 350),
+  add column if not exists about text,
+  add column if not exists body_updated_at timestamptz;

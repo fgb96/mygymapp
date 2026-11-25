@@ -63,7 +63,7 @@ main{padding:18px max(4vw,14px)}
 .stp button{height:52px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-size:26px;font-weight:600}
 .stp input{height:52px;width:100%;text-align:center;font:700 26px var(--hf);border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 .add{width:100%;min-height:56px;border:2px dashed var(--line);border-radius:16px;background:transparent;font-weight:700;color:var(--redt);margin:4px 0 14px}
-textarea,input[type=text],input[type=email],input[type=password],input[type=search],input[type=number],select{width:100%;font:16px Barlow,sans-serif;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+textarea,input[type=text],input[type=email],input[type=password],input[type=search],input[type=number],input[type=date],select{width:100%;font:16px Barlow,sans-serif;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 textarea{min-height:84px}
 label.f{display:block;font-weight:600;margin:12px 0 4px}
 .empty{text-align:center;padding:28px 12px;color:var(--mute)}
@@ -139,3 +139,7 @@ label.f{display:block;font-weight:600;margin:12px 0 4px}
 .auth .card{margin-top:18px}
 .err{color:var(--redt);font-weight:600;min-height:22px;margin:8px 0 0}
 @media(max-width:380px){.stp{grid-template-columns:44px 52px minmax(0,1fr) 52px}.dayhead h1{font-size:28px}.d{min-height:64px}.d .p{font-size:10px;padding:1px 3px}}
+
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.facts summary{cursor:pointer;font:700 19px var(--hf);min-height:32px;display:flex;align-items:center}
+.facts summary+*{margin-top:6px}

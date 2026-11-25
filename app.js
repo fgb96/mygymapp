@@ -48,6 +48,15 @@ function lastFor(id, before) {
   for (const s of S.sessions) { if (s.date >= before) continue; const e = (s.exercises || []).find(x => x.id === id); if (e && e.sets && e.sets.length) return { date: s.date, sets: e.sets }; }
   return null;
 }
+const ageOf = b => { if (!b) return null; const d = pk(b), t = new Date(); let a = t.getFullYear() - d.getFullYear(); if (t.getMonth() < d.getMonth() || (t.getMonth() === d.getMonth() && t.getDate() < d.getDate())) a--; return a; };
+const bodyEmpty = p => !p?.birth_date && p?.height_cm == null && p?.weight_kg == null && !(p?.about || "").trim();
+function factsHtml(p) {
+  const bits = [];
+  const a = ageOf(p.birth_date); if (a != null) bits.push(`${a} años`);
+  if (p.height_cm != null) bits.push(`${fw(+p.height_cm)} cm`);
+  if (p.weight_kg != null) bits.push(`${fw(+p.weight_kg)} kg`);
+  return `<p class="meta">${bits.length ? esc(bits.join(" · ")) : "Sin datos físicos"}</p>${(p.about || "").trim() ? `<p style="white-space:pre-wrap;margin-top:6px">${esc(p.about)}</p>` : `<p class="small" style="margin-top:6px">No ha anotado enfermedades ni dolores.</p>`}${p.body_updated_at ? `<p class="small" style="margin-top:6px">Actualizado el ${esc(fsh(dk(new Date(p.body_updated_at))))}</p>` : ""}`;
+}
 const fail = (e, what) => { console.error(e); setStatus(`No se pudo ${what}. ${e?.message || ""}`.trim()); };
 
 /* ================= cola de guardado de sesiones ================= */
@@ -110,6 +119,8 @@ function vDay() {
   const k = S.date, ps = plansFor(k), s = sessFor(k), exs = s?.exercises || [];
   const rel = k === TODAY ? "Hoy" : k === addD(TODAY, 1) ? "Mañana" : k === addD(TODAY, -1) ? "Ayer" : "";
   let h = viewingBar();
+  if (S.who === S.me.id && bodyEmpty(S.me)) h += `<div class="card coach"><h3>Completa tu ficha</h3><p>Fecha de nacimiento, estatura, peso y si tienes alguna enfermedad, lesión o dolor. Así las rutinas se adaptan a ti.</p><button class="btn sm" data-act="body" data-id="${esc(S.me.id)}" style="margin-top:10px">Rellenar ficha</button></div>`;
+  if (isAdmin() && S.who !== S.me.id) { const w = whoP(); h += `<details class="card facts"><summary>Ficha de ${esc(w?.name)}</summary>${factsHtml(w)}<button class="link" data-act="body" data-id="${esc(w.id)}">Editar ficha</button></details>`; }
   h += `<div class="dayhead"><button class="nb" data-act="prevd" aria-label="Día anterior">‹</button><div><h1>${esc(fday(k))}</h1>${rel ? `<p class="meta">${rel}</p>` : ""}</div><button class="nb" data-act="nextd" aria-label="Día siguiente">›</button></div>`;
   h += `<div class="acts">${ps.map(p => `<div class="act" style="--c:${TY[p.type]?.[1] || "#888"}"><button class="t" data-act="editplan" data-id="${esc(p.id)}"><b>${esc(planName(p))}</b><span class="small">${esc(TY[p.type]?.[0] || "")}${p.note ? " · " + esc(p.note) : ""}</span></button>${p.type === "descanso" ? "" : `<button class="chk" data-act="pdone" data-id="${esc(p.id)}" aria-pressed="${planDone(p)}" aria-label="Marcar ${esc(planName(p))} como hecho">✓</button>`}</div>`).join("")}
   <button class="addact" data-act="newplan">+ ${ps.length ? "Añadir otra actividad" : "Planificar este día"}</button></div>`;
@@ -305,6 +316,7 @@ async function saveExercise(id) {
 function sProfiles(justInvited) {
   let h = top("Perfil");
   h += `<div class="row" style="cursor:default"><span class="av" style="--c:${esc(S.me.color)}">${esc(S.me.name.slice(0, 1).toUpperCase())}</span><span><b>${esc(S.me.name)}</b><small>${esc(S.me.email)}${isAdmin() ? " · administrador" : ""}</small></span></div>`;
+  h += `<div class="card facts" style="margin-top:8px"><h3 style="margin:0 0 4px">Mi ficha</h3>${factsHtml(S.me)}<button class="btn ghost sm" data-act="body" data-id="${esc(S.me.id)}" style="margin-top:10px">${bodyEmpty(S.me) ? "Rellenar mi ficha" : "Editar mi ficha"}</button></div>`;
   if (isAdmin()) {
     h += `<h3>Ver y planificar a…</h3>` + S.members.map(m => `<button class="row${m.id === S.who ? " sel" : ""}" data-act="pickp" data-id="${esc(m.id)}"><span class="av" style="--c:${esc(m.color)}">${esc(m.name.slice(0, 1).toUpperCase())}</span><span><b>${esc(m.name)}</b><small>${esc(m.email)}</small></span><span class="go">${m.id === S.who ? "✓" : ""}</span></button>`).join("");
     if (justInvited) h += `<div class="card coach" style="margin-top:10px"><h3>Invitación creada</h3><p>${esc(justInvited.name)} ya puede registrarse con ${esc(justInvited.email)}.</p><div class="gap"><a class="btn wide" href="${esc(mailto(justInvited))}">Enviarle el correo de invitación</a><button class="btn ghost wide" data-act="copyinv" data-email="${esc(justInvited.email)}">Copiar el mensaje</button></div></div>`;
@@ -317,6 +329,30 @@ function sProfiles(justInvited) {
 }
 const invText = i => `Hola ${i.name}:\n\nTe he dado acceso a mi Cuaderno de gym para que apuntes tus entrenamientos y yo te pueda ayudar con las rutinas.\n\n1. Entra en ${APP_URL}\n2. Pulsa "Crear cuenta" y regístrate con este correo: ${i.email}\n3. Elige una contraseña y listo.\n\n${S.me.name}`;
 const mailto = i => `mailto:${encodeURIComponent(i.email)}?subject=${encodeURIComponent("Te invito a mi Cuaderno de gym")}&body=${encodeURIComponent(invText(i))}`;
+function sBody(id) {
+  const p = person(id) || (id === S.me.id ? S.me : null); if (!p) return;
+  const mine = p.id === S.me.id;
+  openSheet(top(mine ? "Mi ficha" : `Ficha de ${esc(p.name)}`) + `<p class="meta">${mine ? "La ve el administrador para adaptar tus rutinas. Nadie más." : "Solo la veis tú y " + esc(p.name) + "."}</p>
+  <label class="f" for="bname">Nombre</label><input type="text" id="bname" value="${esc(p.name)}" autocomplete="name">
+  <label class="f" for="bbirth">Fecha de nacimiento</label><input type="date" id="bbirth" value="${esc(p.birth_date || "")}" max="${TODAY}">
+  <div class="two"><div><label class="f" for="bheight">Estatura (cm)</label><input type="number" id="bheight" inputmode="decimal" step="0.5" min="50" max="250" value="${esc(p.height_cm ?? "")}" placeholder="175"></div>
+  <div><label class="f" for="bweight">Peso (kg)</label><input type="number" id="bweight" inputmode="decimal" step="0.1" min="20" max="350" value="${esc(p.weight_kg ?? "")}" placeholder="80"></div></div>
+  <label class="f" for="babout">Salud, dolores y objetivos</label><textarea id="babout" style="min-height:150px" placeholder="Enfermedades, lesiones, operaciones, dolores (dónde y cuándo aparecen), medicación que afecte al ejercicio y qué te gustaría conseguir.">${esc(p.about || "")}</textarea>
+  <p class="err" id="berr"></p>
+  <div class="gap"><button class="btn wide" data-act="bsave" data-id="${esc(p.id)}">Guardar ficha</button></div>`);
+}
+async function saveBody(id) {
+  const v = s => ($(s)?.value || "").trim(), err = $("#berr");
+  const h = num(v("#bheight")), w = num(v("#bweight"));
+  if (h != null && (h < 50 || h > 250)) { err.textContent = "La estatura va en centímetros, por ejemplo 175"; return; }
+  if (w != null && (w < 20 || w > 350)) { err.textContent = "Revisa el peso, en kilos"; return; }
+  if (!v("#bname")) { err.textContent = "Pon un nombre"; return; }
+  const row = { name: v("#bname"), birth_date: v("#bbirth") || null, height_cm: h, weight_kg: w, about: v("#babout") || null, body_updated_at: new Date().toISOString() };
+  const { data, error } = await S.sb.from("profiles").update(row).eq("id", id).select().single();
+  if (error) { err.textContent = "No se pudo guardar: " + error.message; return; }
+  const i = S.members.findIndex(m => m.id === id); if (i >= 0) S.members[i] = data; if (id === S.me.id) S.me = data;
+  closeSheet(); render(); setStatus("Ficha guardada");
+}
 function sCoach() {
   openSheet(top("Nota del entrenador") + `<p class="meta">Para ${esc(whoP()?.name)}. Aparece arriba en su día de hoy.</p><textarea id="ctext" style="min-height:160px;margin-top:10px">${esc(S.coach?.text || "")}</textarea><div class="gap"><button class="btn wide" data-act="csave">Guardar nota</button></div>`);
 }
@@ -370,6 +406,8 @@ document.addEventListener("click", async ev => {
     }
     case "planr": S.tab = "dia"; S.pe = { id: null, date: S.date, type: "rutina", routine_id: b.dataset.id, label: "", note: "", done: false }; go(); return drawPlan();
     case "coach": return sCoach();
+    case "body": return sBody(b.dataset.id);
+    case "bsave": return saveBody(b.dataset.id);
     case "csave": {
       const text = $("#ctext").value; const { data, error } = await S.sb.from("coach_notes").upsert({ user_id: S.who, text, updated_at: new Date().toISOString() }, { onConflict: "user_id" }).select().single();
       if (error) return fail(error, "guardar la nota"); S.coach = data; closeSheet(); return render();
