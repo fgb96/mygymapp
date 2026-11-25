@@ -98,6 +98,7 @@ begin
   if n = 0 then
     insert into public.profiles(id,email,name,color,is_admin)
     values (new.id, lower(new.email), coalesce(new.raw_user_meta_data->>'name', split_part(new.email,'@',1)), cols[1], true);
+    perform public.seed_admin_data(new.id);  -- definida en migrate-fran.sql
     return new;
   end if;
   select * into inv from public.invitations where email = lower(new.email);
@@ -176,3 +177,11 @@ drop policy if exists p_cn_read on public.coach_notes;
 create policy p_cn_read on public.coach_notes for select using (user_id = auth.uid() or public.is_admin());
 drop policy if exists p_cn_write on public.coach_notes;
 create policy p_cn_write on public.coach_notes for all using (public.is_admin()) with check (public.is_admin());
+
+-- ---------- permisos de las funciones ----------
+revoke all on function public.handle_new_user() from public, anon, authenticated;
+revoke all on function public.handle_invitation() from public, anon, authenticated;
+revoke execute on function public.is_admin() from public, anon;
+revoke execute on function public.is_member() from public, anon;
+grant execute on function public.is_admin() to authenticated;
+grant execute on function public.is_member() to authenticated;

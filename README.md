@@ -13,7 +13,7 @@ App web para apuntar entrenamientos en familia: rutinas, series y pesos, un cale
 
 ## Puesta en marcha
 
-1. Crea un proyecto en Supabase y ejecuta, en este orden, `supabase/schema.sql` y `supabase/seed.sql`.
+1. Crea un proyecto en Supabase y ejecuta, en este orden, `supabase/schema.sql`, `supabase/seed.sql` y `supabase/migrate-fran.sql`. El último define los datos iniciales del administrador, que se cargan solos cuando se registra.
 2. En Supabase ve a Authentication → Sign In / Providers → Email y desactiva **Confirm email**. El correo por defecto de Supabase solo llega a los miembros del equipo; la protección real la da la invitación.
 3. En Authentication → URL Configuration pon la URL de GitHub Pages como **Site URL**.
 4. Rellena `config.js` con la URL del proyecto y la `anon` key (Project Settings → API). La anon key es pública por diseño.
