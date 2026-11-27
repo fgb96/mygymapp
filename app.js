@@ -41,8 +41,20 @@ const setsOf = s => (s?.exercises || []).reduce((a, e) => a + (e.sets || []).len
 const volOf = s => (s?.exercises || []).reduce((a, e) => a + (e.sets || []).reduce((b, x) => b + (x.reps || 0) * (x.weight || 0), 0), 0);
 const plansFor = k => S.plans.filter(p => p.date === k).sort((a, b) => (a.sort - b.sort) || (a.created_at < b.created_at ? -1 : 1));
 const planName = p => p.type === "rutina" ? (rById(p.routine_id)?.name || p.label || "Rutina") : (p.label || TY[p.type]?.[0] || "Plan");
-const planDone = p => p.done || (p.type === "rutina" && setsOf(sessFor(p.date)) > 0);
-const dayDone = k => { const ps = plansFor(k).filter(p => p.type !== "descanso"); return ps.length ? ps.every(planDone) : setsOf(sessFor(k)) > 0; };
+/* estado de una actividad: "hecho" | "parcial" | "fallido" | null (pendiente) */
+const planState = p => p.status || (p.done || (p.type === "rutina" && setsOf(sessFor(p.date)) > 0) ? "hecho" : null);
+const planDone = p => planState(p) === "hecho";
+const ST = { hecho: ["Hecho", "✓"], parcial: ["Parcial", "½"], fallido: ["Fallado", "✕"] };
+function dayState(k) {
+  const ps = plansFor(k).filter(p => p.type !== "descanso");
+  if (!ps.length) return setsOf(sessFor(k)) > 0 ? "hecho" : null;
+  const st = ps.map(planState);
+  if (st.includes(null)) return null;
+  if (st.every(s => s === "hecho")) return "hecho";
+  if (st.every(s => s === "fallido")) return "fallido";
+  return "parcial";
+}
+const dayDone = k => dayState(k) === "hecho";
 const setsTxt = a => a.map(x => `${x.reps ?? "?"}×${fw(x.weight)}`).join(" · ");
 function lastFor(id, before) {
   for (const s of S.sessions) { if (s.date >= before) continue; const e = (s.exercises || []).find(x => x.id === id); if (e && e.sets && e.sets.length) return { date: s.date, sets: e.sets }; }
@@ -122,7 +134,7 @@ function vDay() {
   if (S.who === S.me.id && bodyEmpty(S.me)) h += `<div class="card coach"><h3>Completa tu ficha</h3><p>Fecha de nacimiento, estatura, peso y si tienes alguna enfermedad, lesión o dolor. Así las rutinas se adaptan a ti.</p><button class="btn sm" data-act="body" data-id="${esc(S.me.id)}" style="margin-top:10px">Rellenar ficha</button></div>`;
   if (isAdmin() && S.who !== S.me.id) { const w = whoP(); h += `<details class="card facts"><summary>Ficha de ${esc(w?.name)}</summary>${factsHtml(w)}<button class="link" data-act="body" data-id="${esc(w.id)}">Editar ficha</button></details>`; }
   h += `<div class="dayhead"><button class="nb" data-act="prevd" aria-label="Día anterior">‹</button><div><h1>${esc(fday(k))}</h1>${rel ? `<p class="meta">${rel}</p>` : ""}</div><button class="nb" data-act="nextd" aria-label="Día siguiente">›</button></div>`;
-  h += `<div class="acts">${ps.map(p => `<div class="act" style="--c:${TY[p.type]?.[1] || "#888"}"><button class="t" data-act="editplan" data-id="${esc(p.id)}"><b>${esc(planName(p))}</b><span class="small">${esc(TY[p.type]?.[0] || "")}${p.note ? " · " + esc(p.note) : ""}</span></button>${p.type === "descanso" ? "" : `<button class="chk" data-act="pdone" data-id="${esc(p.id)}" aria-pressed="${planDone(p)}" aria-label="Marcar ${esc(planName(p))} como hecho">✓</button>`}</div>`).join("")}
+  h += `<div class="acts">${ps.map(p => `<div class="act" style="--c:${TY[p.type]?.[1] || "#888"}"><button class="t" data-act="editplan" data-id="${esc(p.id)}"><b>${esc(planName(p))}</b><span class="small">${esc(TY[p.type]?.[0] || "")}${p.note ? " · " + esc(p.note) : ""}</span></button>${p.type === "descanso" ? "" : `<div class="sts" role="group" aria-label="Resultado de ${esc(planName(p))}">${Object.entries(ST).map(([s, [nm, ic]]) => `<button class="chk ${s}" data-act="pstate" data-s="${s}" data-id="${esc(p.id)}" aria-pressed="${planState(p) === s}" aria-label="Marcar ${esc(planName(p))} como ${nm.toLowerCase()}" title="${nm}">${ic}</button>`).join("")}</div>`}</div>`).join("")}
   <button class="addact" data-act="newplan">+ ${ps.length ? "Añadir otra actividad" : "Planificar este día"}</button></div>`;
   if (S.coach && S.coach.text) h += `<div class="card coach"><h3>Nota del entrenador</h3><p>${esc(S.coach.text)}</p>${isAdmin() ? `<button class="link" data-act="coach">Editar nota</button>` : ""}</div>`;
   else if (isAdmin()) h += `<button class="link" data-act="coach" style="margin-bottom:8px">+ Escribir una nota para ${esc(whoP()?.name)}</button>`;
@@ -155,20 +167,21 @@ function vCal() {
   h += ["L", "M", "X", "J", "V", "S", "D"].map(d => `<span class="wd">${d}</span>`).join("");
   for (let i = 0; i < off; i++) h += `<span class="d o"></span>`;
   for (let d = 1; d <= n; d++) {
-    const k = `${S.month}-${pad(d)}`, ps = plansFor(k), done = (ps.length || sessFor(k)) && dayDone(k);
-    const tipTxt = ps.length ? ps.map(p => `${planName(p)}${planDone(p) ? " ✓" : ""}`).join(" + ") : (setsOf(sessFor(k)) ? "Entrenamiento sin plan ✓" : "Sin plan");
-    h += `<button class="d${k === TODAY ? " t" : ""}" data-act="goday" data-k="${k}" data-tip="${esc(tipTxt)}" data-tipd="${esc(fday(k))}" title="${esc(tipTxt)}" aria-label="${esc(fday(k))}: ${esc(tipTxt)}"><span class="n">${d}</span>${done ? '<span class="k">✓</span>' : ""}${ps.slice(0, 2).map(p => `<span class="p" style="--c:${TY[p.type]?.[1] || "#888"}">${esc(planName(p))}</span>`).join("")}${ps.length > 2 ? `<span class="more">+${ps.length - 2}</span>` : ""}</button>`;
+    const k = `${S.month}-${pad(d)}`, ps = plansFor(k), ds = (ps.length || sessFor(k)) ? dayState(k) : null;
+    const tipTxt = ps.length ? ps.map(p => `${planName(p)}${planState(p) ? " " + ST[planState(p)][1] : ""}`).join(" + ") : (setsOf(sessFor(k)) ? "Entrenamiento sin plan ✓" : "Sin plan");
+    h += `<button class="d${k === TODAY ? " t" : ""}" data-act="goday" data-k="${k}" data-tip="${esc(tipTxt)}" data-tipd="${esc(fday(k))}" title="${esc(tipTxt)}" aria-label="${esc(fday(k))}: ${esc(tipTxt)}"><span class="n">${d}</span>${ds ? `<span class="k ${ds}">${ST[ds][1]}</span>` : ""}${ps.slice(0, 2).map(p => `<span class="p" style="--c:${TY[p.type]?.[1] || "#888"}">${esc(planName(p))}</span>`).join("")}${ps.length > 2 ? `<span class="more">+${ps.length - 2}</span>` : ""}</button>`;
   }
   h += `</div><div class="lgd">${Object.values(TY).map(([nm, c]) => `<span style="--c:${c}">${nm}</span>`).join("")}</div>`;
-  const mon = addD(TODAY, -((pk(TODAY).getDay() + 6) % 7)); let dn = 0, pl = 0, rows = "";
+  const mon = addD(TODAY, -((pk(TODAY).getDay() + 6) % 7)); let dn = 0, pa = 0, fa = 0, pl = 0, rows = "";
   for (let i = 0; i < 7; i++) {
     const k = addD(mon, i), ps = plansFor(k).filter(p => p.type !== "descanso");
-    pl += ps.length; dn += ps.filter(planDone).length;
-    const all = plansFor(k), label = all.length ? all.map(planName).join(" + ") : "Sin plan";
-    const st = !ps.length ? "—" : ps.every(planDone) ? "Hecho" : k < TODAY ? "Pendiente" : k === TODAY ? "Hoy" : "—";
-    rows += `<li><span class="dn">${esc(cap(pk(k).toLocaleDateString("es-ES", { weekday: "short", day: "numeric" })))}</span><button class="link" style="text-align:left;padding:0;color:var(--ink);font-weight:500" data-act="goday" data-k="${k}">${esc(label)}</button><span class="st${st === "Hecho" ? " ok" : ""}">${st}</span></li>`;
+    pl += ps.length; dn += ps.filter(p => planState(p) === "hecho").length; pa += ps.filter(p => planState(p) === "parcial").length; fa += ps.filter(p => planState(p) === "fallido").length;
+    const all = plansFor(k), label = all.length ? all.map(planName).join(" + ") : "Sin plan", ds = ps.length ? dayState(k) : null;
+    const st = !ps.length ? "—" : ds ? ST[ds][0] : k < TODAY ? "Pendiente" : k === TODAY ? "Hoy" : "—";
+    rows += `<li><span class="dn">${esc(cap(pk(k).toLocaleDateString("es-ES", { weekday: "short", day: "numeric" })))}</span><button class="link" style="text-align:left;padding:0;color:var(--ink);font-weight:500" data-act="goday" data-k="${k}">${esc(label)}</button><span class="st${ds === "hecho" ? " ok" : ds ? " " + ds : ""}">${st}</span></li>`;
   }
-  h += `<div class="card wk"><h3 style="font-size:22px">Esta semana · ${dn} de ${pl} actividades hechas</h3><ul>${rows}</ul></div>`;
+  const extra = [pa ? `${pa} parcial${pa > 1 ? "es" : ""}` : "", fa ? `${fa} fallada${fa > 1 ? "s" : ""}` : ""].filter(Boolean).join(", ");
+  h += `<div class="card wk"><h3 style="font-size:22px">Esta semana · ${dn} de ${pl} actividades hechas${extra ? ` (${extra})` : ""}</h3><ul>${rows}</ul></div>`;
   app.innerHTML = h;
 }
 function vRout() {
@@ -253,7 +266,7 @@ function drawPlan() {
   <div class="gap"><button class="btn wide" data-act="psave">Guardar</button>${p.id ? `<button class="btn ghost wide" data-act="pdel">Quitar esta actividad</button>` : ""}</div>`);
 }
 async function savePlan() {
-  const p = S.pe, row = { user_id: S.who, date: p.date, type: p.type, routine_id: p.type === "rutina" ? p.routine_id : null, label: p.type === "rutina" ? null : (($("#plabel")?.value || "").trim() || null), note: ($("#pnote")?.value || "").trim() || null, done: !!p.done };
+  const p = S.pe, row = { user_id: S.who, date: p.date, type: p.type, routine_id: p.type === "rutina" ? p.routine_id : null, label: p.type === "rutina" ? null : (($("#plabel")?.value || "").trim() || null), note: ($("#pnote")?.value || "").trim() || null, done: p.status ? p.status === "hecho" : !!p.done, status: p.status || null };
   if (p.type === "rutina" && !row.routine_id) { setStatus("Elige una rutina"); return; }
   let res;
   if (p.id) res = await S.sb.from("plans").update(row).eq("id", p.id).select().single();
@@ -399,10 +412,15 @@ document.addEventListener("click", async ev => {
     case "prout": S.pe.note = $("#pnote")?.value ?? S.pe.note; S.pe.routine_id = b.dataset.id; return drawPlan();
     case "psave": return savePlan();
     case "pdel": { const id = S.pe.id; const { error } = await S.sb.from("plans").delete().eq("id", id); if (error) return fail(error, "quitar la actividad"); S.plans = S.plans.filter(p => p.id !== id); closeSheet(); return render(); }
-    case "pdone": {
-      const p = S.plans.find(x => x.id === b.dataset.id); if (!p) return; const nv = !planDone(p) ? true : false;
-      if (p.type === "rutina" && !nv && setsOf(sessFor(p.date)) > 0) { setStatus("Está hecho porque hay series anotadas ese día"); return; }
-      p.done = nv; render(); const { error } = await S.sb.from("plans").update({ done: nv }).eq("id", p.id); if (error) fail(error, "marcar la actividad"); return;
+    case "pstate": {
+      const p = S.plans.find(x => x.id === b.dataset.id); if (!p) return;
+      const want = b.dataset.s, ns = planState(p) === want ? null : want;
+      if (!ns && want === "hecho" && p.type === "rutina" && setsOf(sessFor(p.date)) > 0) { setStatus("Está hecho porque hay series anotadas ese día. Márcalo como parcial o fallado si no lo terminaste"); return; }
+      const old = { status: p.status, done: p.done };
+      p.status = ns; p.done = ns === "hecho"; render();
+      const { error } = await S.sb.from("plans").update({ status: ns, done: ns === "hecho" }).eq("id", p.id);
+      if (error) { Object.assign(p, old); render(); fail(error, "marcar la actividad"); }
+      return;
     }
     case "planr": S.tab = "dia"; S.pe = { id: null, date: S.date, type: "rutina", routine_id: b.dataset.id, label: "", note: "", done: false }; go(); return drawPlan();
     case "coach": return sCoach();

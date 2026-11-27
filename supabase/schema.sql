@@ -67,6 +67,7 @@ create table if not exists public.plans (
   label text,
   note text,
   done boolean not null default false,
+  status text check (status is null or status in ('hecho','parcial','fallido')),
   sort int not null default 0,
   created_at timestamptz not null default now()
 );
